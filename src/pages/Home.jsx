@@ -1,8 +1,11 @@
 import PageShell from '../components/PageShell.jsx'
 import Button from '../components/Button.jsx'
 import RideCard from '../components/RideCard.jsx'
+import RideCardSkeleton from '../components/RideCardSkeleton.jsx'
+import { EmptyState, ErrorState } from '../components/PageStates.jsx'
+import useApiRides from '../hooks/useApiRides.js'
 import { Link, useNavigate } from 'react-router-dom'
-import { useRides, useViewer } from '../state/context.js'
+import { useViewer } from '../state/context.js'
 
 // name is what the field is called in the address when the form is sent, e.g. /browse?from=Jbeil
 const fields = [
@@ -18,13 +21,10 @@ const steps = [
 ]
 
 export default function Home() {
-  const { rides } = useRides()
+  const { rides, status, retry } = useApiRides()
   const { viewer } = useViewer()
   const navigate = useNavigate()
-  const leavingSoon = [...rides]
-    .filter((ride) => !ride.cancelled)
-    .sort((a, b) => new Date(a.departsAt) - new Date(b.departsAt))
-    .slice(0, 2)
+  const leavingSoon = rides.slice(0, 2)
 
   return (
     <PageShell active="Find a ride">
@@ -85,11 +85,30 @@ export default function Home() {
               All rides
             </Link>
           </div>
-          <ul className="mt-5 grid gap-4 lg:grid-cols-2">
-            {leavingSoon.map((ride) => (
-              <RideCard key={ride.id} ride={ride} viewer={viewer} />
-            ))}
-          </ul>
+          {status === 'loading' && (
+            <ul className="mt-5 grid gap-4 lg:grid-cols-2" aria-busy="true" aria-label="Loading rides">
+              <RideCardSkeleton />
+              <RideCardSkeleton />
+            </ul>
+          )}
+
+          {status === 'error' && (
+            <ErrorState title="We could not load the rides" text="The server did not answer. This is usually over in a moment." onRetry={retry} />
+          )}
+
+          {status === 'ready' && leavingSoon.length === 0 && (
+            <div className="mt-5">
+              <EmptyState title="Nobody is driving soon" text="Be the first: post the trip you are making and let people come to you." />
+            </div>
+          )}
+
+          {status === 'ready' && leavingSoon.length > 0 && (
+            <ul className="mt-5 grid gap-4 lg:grid-cols-2">
+              {leavingSoon.map((ride) => (
+                <RideCard key={ride.id} ride={ride} viewer={viewer} />
+              ))}
+            </ul>
+          )}
         </section>
 
         {/* Concept explanation */}

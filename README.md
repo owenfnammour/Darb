@@ -40,21 +40,42 @@ Every page that loads data handles four states: loading, empty, error and popula
 | [Vite 8](https://vite.dev) | Dev server and production build |
 | [ESLint 10](https://eslint.org) | Linting, with the React Hooks and React Refresh plugins |
 | Git and GitHub | Version control, branches and pull requests |
-
-State is handled with React context and `useReducer`; there is no extra state library.
+| Node.js + [Express 5](https://expressjs.com) | The API, in `server/` |
+| [MongoDB Atlas](https://www.mongodb.com/atlas) + [Mongoose](https://mongoosejs.com) | The database |
+| [bcryptjs](https://www.npmjs.com/package/bcryptjs) | Hashing passwords |
 
 ## Getting started
 
-You need [Node.js](https://nodejs.org) 20.19 or newer (Vite 8 needs it).
+You need [Node.js](https://nodejs.org) 20.19 or newer and a free [MongoDB Atlas](https://www.mongodb.com/atlas) cluster. Run the two halves in two terminals:
 
 ```bash
 git clone https://github.com/owenfnammour/Darb.git
 cd Darb
+
+# 1. The API (http://localhost:4000)
+cd server
+npm install
+cp .env.example .env    # then fill in the values in .env
+npm run seed            # loads the sample data
+npm run dev
+
+# 2. The front end (http://localhost:5173), in a second terminal from Darb/
 npm install
 npm run dev
 ```
 
-Then open the address Vite prints, usually http://localhost:5173.
+**`npm run seed` !! deletes every user and ride before loading the sample data.** Use it for development and demos only. Every sample password is `password123`.
+
+### Environment variables
+
+| File | Variable | What it is for |
+|---|---|---|
+| `server/.env` | `PORT` | Port the API listens on (default `4000`) |
+| `server/.env` | `CLIENT_ORIGIN` | Front-end address allowed to call the API (CORS), e.g. `http://localhost:5173` |
+| `server/.env` | `MONGODB_URI` | MongoDB Atlas connection string, ending in `/darb`. **Secret.** |
+| `.env` | `VITE_API_URL` | Address of the API. Optional locally (defaults to `http://localhost:4000`) |
+
+Neither `.env` is committed. Copy the `.env.example` next to each one.
 
 | Command | What it does |
 |---|---|
@@ -78,14 +99,58 @@ src/
 ├── components/   Reusable pieces: header, footer, ride card, seat counter, buttons, status pills
 ├── pages/        One file per screen: Home, Browse, Ride detail, Driver profile
 ├── context/      Who is signed in (AuthProvider and useAuth)
-├── lib/          Plain logic: form validation, the fake auth API, riding statuses, ride rules
+├── lib/          Plain logic: api.js (calls to the API), form validation, the fake auth API, riding statuses, ride rules
 ├── state/        App-wide state: rides and the current viewer (React context)
 ├── data/         Sample rides and users, and the seat rules
-├── hooks/        Shared hooks, such as the loading/error state of a page
+├── hooks/        Shared hooks, e.g. useApiRides (loads rides from the API)
 ├── App.jsx       Routes
 └── main.jsx      Entry point
+
+server/src/
+├── server.js     Connects to the database, then starts the API
+├── app.js        Middleware, routes and error handlers, in order
+├── db.js         MongoDB connection
+├── seed.js       Sample data loader
+├── models/       User and Ride schemas
+├── routes/       API routes
+├── middleware/   Request logger, 404 and error handler
+└── utils/        HttpError (an error with a status code)
 ```
 
+
+## API
+
+Every error comes back as `{ "error": "message" }` with one of these codes: `400` bad request, `401` not signed in, `403` signed in but not allowed, `404` not found, `409` already exists, `500` server error.
+
+| Method | Path | Token | Request | Returns |
+|---|---|---|---|---|
+| `GET` | `/api/health` | No | Nothing | `200` `{ "ok": true }` |
+| `GET` | `/api/rides` | No | Nothing | `200` array of upcoming rides, soonest first. `500` if the database is down. |
+
+*Each member adds their own routes to this table.*
+
+**`GET /api/rides`** returns rides that are not cancelled and have not left yet. Each ride looks like:
+
+```json
+{
+  "id": "...", "from": "Jbeil", "to": "Byblos campus",
+  "departsAt": "2026-12-06T05:30:00.000Z", "price": 4, "seatsOffered": 5,
+  "pickup": "...", "notes": "...", "cancelled": false,
+  "driver": { "id": "...", "name": "Karim Hawa", "initials": "KH" },
+  "requests": [{ "id": "...", "rider": "...", "seats": 1, "status": "accepted" }]
+}
+```
+
+Riders' messages to the driver and drivers' emails are left out on purpose. Filtering by route, day, seats and price is done in the browser.
+
+## Database
+
+MongoDB, database `darb`, two collections:
+
+- **users**: `name`, `email` (unique), `passwordHash` (bcrypt, never sent out), `major`, `routine`.
+- **rides**: `from`, `to`, `departsAt`, `price`, `seatsOffered`, `pickup`, `notes`, `cancelled`, `driver` → **users**, and `requests`: a list of `{ rider → users, seats, status, message }`. `status` is `pending`, `accepted`, `declined`, `waitlisted` or `withdrawn`.
+
+Relationships: a ride belongs to its driver, and each request belongs to its rider. Requests are stored inside their ride so a ride and its seats are read and updated together. Seats left is never stored: it is calculated from the accepted requests.
 
 ## Surface Distribution
 
@@ -100,6 +165,25 @@ src/
 | My rides: driving | Fatme Akar |
 | My rides: riding | Hana Ali |
 | Sign in and register | Hana Ali |
+
+## Member-to-files
+
+| Member | Files |
+|---|---|
+| Owen Nammour | **Front end:** `pages/Home.jsx`, `pages/Browse.jsx`, `RideCard.jsx`, `RideCardSkeleton.jsx`, `SeatCounter.jsx`, `SeatGlyph.jsx`, `StatusPill.jsx`, `RoadLine.jsx`, `Button.jsx`, `Footer.jsx`, `lib/api.js`, `hooks/useApiRides.js` (shared: `Header.jsx`, `data/seats.js`, `data/rides.js`). **Back end:** `server.js`, `app.js`, `db.js`, `seed.js`, `models/`, `middleware/`, `utils/HttpError.js`, `GET /api/rides` in `routes/rides.js`. |
+| Saad El Chakra | *to fill in* |
+| Fatme Akar | *to fill in* |
+| Hana Ali | *to fill in* |
+
+## Problems we hit
+
+- **Old responses could overwrite new ones.** If a user leaves Browse, or presses Try again while rides are still loading, the old request's answer can arrive late and update a page that is gone or replace newer data. Fixed by giving each request an `AbortController` and cancelling it in `useEffect`'s cleanup, so only the newest request updates the page. Cancelled requests (`AbortError`) are ignored, so they are not shown as errors.
+- **Two riders taking the last seat at the same moment.** If seats left were stored as a number, or requests kept in their own collection, two accepts arriving together could both read "1 seat left" and both succeed. Handled in the schema design: seats left is never stored, and requests live inside their ride, so a single atomic update on one document can check the seats and save the acceptance together.
+- **Atlas refused the connection** after our IP address changed. Fixed by adding my current IP address to the allowed IP addresses that are able to use the Database in Network Access.
+- **`GET /api/rides` returned 500** because the User model was never loaded on the server, so Mongoose could not fill in each ride's driver. Fixed by importing the model in the route.
+- **Rides could show under the wrong day** because the API sends UTC times and Browse read the date straight from the text. Fixed by converting to local time first.
+
+*Each member adds their own.*
 
 ## Team
 
