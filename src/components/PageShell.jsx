@@ -12,7 +12,8 @@ export default function PageShell({ active, children }) {
       <Header active={active} initials={viewer ? viewer.initials : ''} />
       <main className="mx-auto max-w-6xl px-4 py-10">{children}</main>
       <Footer />
-      <DemoViewerSwitch />
+      {/* Development only: on the live site there are no demo shortcuts */}
+      {import.meta.env.DEV && <DemoViewerSwitch />}
     </>
   )
 }

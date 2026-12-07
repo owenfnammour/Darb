@@ -1,5 +1,5 @@
 import { createBrowserRouter, RouterProvider, Navigate, Route, Routes } from 'react-router-dom'
-import { RidesProvider, ViewerProvider } from './state/Providers.jsx'
+import { ViewerProvider } from './state/Providers.jsx'
 import { AuthProvider } from './context/AuthProvider.jsx'
 import Home from './pages/Home.jsx'
 import Browse from './pages/Browse.jsx'
@@ -17,22 +17,20 @@ function AppRoutes() {
     <>
       <AuthProvider>
         <ViewerProvider>
-          <RidesProvider>
-            <Routes>
-              <Route path="/" element={<Home />} />
-              <Route path="/browse" element={<Browse />} />
-              <Route path="/ride/:id" element={<RidePage />} />
-              <Route path="/driver/:id" element={<DriverPage />} />
-              <Route path="/sign-in" element={<SignIn />} />
-              <Route path="/register" element={<Register />} />
-              <Route path="/post" element={<PostRidePage />} />
-              <Route path="/ride/:id/edit" element={<PostRidePage />} />
-              <Route path="/my-rides/driving" element={<MyRidesDriving />} />
-              <Route path="/my-rides" element={<Navigate to="/my-rides/riding" replace />} />
-              <Route path="/my-rides/riding" element={<MyRidesRiding />} />
-              <Route path="*" element={<NotFound />} />
-            </Routes>
-          </RidesProvider>
+          <Routes>
+            <Route path="/" element={<Home />} />
+            <Route path="/browse" element={<Browse />} />
+            <Route path="/ride/:id" element={<RidePage />} />
+            <Route path="/driver/:id" element={<DriverPage />} />
+            <Route path="/sign-in" element={<SignIn />} />
+            <Route path="/register" element={<Register />} />
+            <Route path="/post" element={<PostRidePage />} />
+            <Route path="/ride/:id/edit" element={<PostRidePage />} />
+            <Route path="/my-rides/driving" element={<MyRidesDriving />} />
+            <Route path="/my-rides" element={<Navigate to="/my-rides/riding" replace />} />
+            <Route path="/my-rides/riding" element={<MyRidesRiding />} />
+            <Route path="*" element={<NotFound />} />
+          </Routes>
         </ViewerProvider>
       </AuthProvider>
     </>
