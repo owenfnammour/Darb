@@ -4,7 +4,7 @@ function toFrontEnd(ride) {
   return {
     ...ride,
     driverId: ride.driver.id,
-    requests: ride.requests.map((request) => ({ ...request, riderId: request.rider })),
+    requests: ride.requests.map((request) => ({ ...request, riderId: null })),
   }
 }
 
