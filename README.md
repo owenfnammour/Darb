@@ -129,7 +129,7 @@ Every error comes back as `{ "error": "message" }` with one of these codes: `400
 
 *Each member adds their own routes to this table.*
 
-**`GET /api/rides`** returns rides that are not cancelled and have not left yet. Each ride looks like:
+**`GET /api/rides`** returns rides that are not cancelled, have not left yet and still have a driver. Each ride looks like:
 
 ```json
 {
@@ -137,11 +137,11 @@ Every error comes back as `{ "error": "message" }` with one of these codes: `400
   "departsAt": "2026-12-06T05:30:00.000Z", "price": 4, "seatsOffered": 5,
   "pickup": "...", "notes": "...", "cancelled": false,
   "driver": { "id": "...", "name": "Karim Hawa", "initials": "KH" },
-  "requests": [{ "id": "...", "rider": "...", "seats": 1, "status": "accepted" }]
+  "requests": [{ "id": "...", "seats": 1, "status": "accepted" }]
 }
 ```
 
-Riders' messages to the driver and drivers' emails are left out on purpose. Filtering by route, day, seats and price is done in the browser.
+Riders' ids and messages, and drivers' emails, are left out on purpose. Filtering by route, day, seats and price is done in the browser.
 
 ## Database
 
