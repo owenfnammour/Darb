@@ -11,6 +11,8 @@ const router = Router()
 
 const SALT_ROUNDS = 10
 
+const allText = (...values) => values.every((value) => typeof value === 'string')
+
 // The token only holds the user's id ("sub" = subject)
 function makeToken(user) {
   return jwt.sign({ sub: user.id }, process.env.JWT_SECRET, { expiresIn: process.env.JWT_EXPIRES_IN ?? '1d' })
@@ -19,6 +21,7 @@ function makeToken(user) {
 // POST /api/auth/register  { name, email, password, password2 }
 router.post('/register', async (req, res) => {
   const { name = '', email = '', password = '', password2 = '' } = req.body ?? {}
+  if (!allText(name, email, password, password2)) throw new HttpError(400, 'Name, email and passwords must be text.')
 
   // 400 with one message per field, so the form can show them under each box
   const fields = validateRegister({ name, email, password, password2 })
@@ -41,6 +44,7 @@ router.post('/register', async (req, res) => {
 // POST /api/auth/login  { email, password }
 router.post('/login', async (req, res) => {
   const { email = '', password = '' } = req.body ?? {}
+  if (!allText(email, password)) throw new HttpError(400, 'Enter your email and password.')
 
   if (hasErrors(validateSignIn({ email, password }))) {
     throw new HttpError(400, 'Enter your email and password.')
