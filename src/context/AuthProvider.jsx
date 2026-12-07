@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { AuthContext } from './authContext.js'
 import * as authApi from '../lib/authApi.js'
 
-// status is 'loading' while we check for a saved session,
+// status is 'loading' while we check the saved token with the server,
 // then 'signed-in' or 'signed-out'
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
@@ -19,6 +19,16 @@ export function AuthProvider({ children }) {
     return () => {
       cancelled = true
     }
+  }, [])
+
+  // A protected call came back 401 (token expired): sign out everywhere
+  useEffect(() => {
+    function handleSignedOut() {
+      setUser(null)
+      setStatus('signed-out')
+    }
+    window.addEventListener('darb:signed-out', handleSignedOut)
+    return () => window.removeEventListener('darb:signed-out', handleSignedOut)
   }, [])
 
   // These throw an AuthError when they fail.

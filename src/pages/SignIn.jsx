@@ -45,12 +45,13 @@ export default function SignIn() {
       // On success the user is set, and the check below sends them on
       await signIn(values)
     } catch (error) {
-      if (error instanceof AuthError) {
+      if (error instanceof AuthError && error.code === 'invalid-credentials') {
         // Same message for a wrong email or a wrong password
         setFormError({ title: error.message, detail: 'Check both and try again, or reset your password.' })
         setValues((current) => ({ ...current, password: '' }))
       } else {
-        setFormError({ title: 'Something went wrong on our side', detail: 'Try again in a moment.' })
+        // Server down, asleep or offline: say so instead of blaming the password
+        setFormError({ title: error.message || 'Something went wrong on our side', detail: 'Try again in a moment.' })
       }
     } finally {
       setSubmitting(false)

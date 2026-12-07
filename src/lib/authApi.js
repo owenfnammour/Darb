@@ -1,112 +1,106 @@
-// A pretend server for Phase 1. It keeps users in localStorage.
-// In Phase 2 only this file changes: the same functions will call the real API.
-import { normalizeEmail } from './validation.js'
+// Talks to the real auth API (server/src/routes/auth.js).
+// Same function names as Phase 1, so the pages did not change.
+// The only thing kept in the browser is the login token.
 import { users } from '../data/rides.js'
 
-// v2: the ids changed to match data/rides.js, so old saved test accounts are ignored
-const USERS_KEY = 'darb.users.v2'
-const SESSION_KEY = 'darb.session.v2'
-const FAKE_DELAY_MS = 400 // so loading states actually show up
-
-// Phase 1 only: passwords are kept in plain text because there is no server.
-// Phase 2 must hash them on the server and never send them back.
-// Test accounts: every sample user in data/rides.js, with the same id,
-// so "who is signed in" matches "who is on the ride".
-// Email is firstname.lastname@lau.edu, password is password123.
-const seedUsers = Object.values(users).map((u) => ({
-  id: u.id,
-  name: u.name,
-  email: `${u.name.toLowerCase().replace(/\s+/g, '.')}@lau.edu`,
-  password: 'password123',
-}))
+const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:4000'
+const TOKEN_KEY = 'darb.token'
 
 export class AuthError extends Error {
-  constructor(code, message) {
+  constructor(code, message, fields) {
     super(message)
     this.code = code
+    this.fields = fields // per-field messages on a 400 from register
   }
 }
 
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+// Status code -> a name the pages can check
+const CODES = { 400: 'invalid', 401: 'invalid-credentials', 409: 'email-taken' }
 
-function readUsers() {
+export function getToken() {
   try {
-    const saved = JSON.parse(localStorage.getItem(USERS_KEY))
-    return Array.isArray(saved) ? saved : seedUsers
+    return localStorage.getItem(TOKEN_KEY)
   } catch {
-    return seedUsers
+    return null
   }
 }
 
-function writeUsers(users) {
-  localStorage.setItem(USERS_KEY, JSON.stringify(users))
+function saveToken(token) {
+  try {
+    if (token) localStorage.setItem(TOKEN_KEY, token)
+    else localStorage.removeItem(TOKEN_KEY)
+  } catch {
+    // storage blocked: the user just stays signed in until the tab closes
+  }
 }
 
-function initialsOf(name) {
-  return name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part[0].toUpperCase())
-    .join('')
-}
+// Any call that needs the user signed in goes through here.
+// Adds the token, and turns a failed answer into an AuthError with the server's message.
+export async function apiFetch(path, { method = 'GET', body, signal } = {}) {
+  const headers = { 'Content-Type': 'application/json' }
+  const token = getToken()
+  if (token) headers.Authorization = `Bearer ${token}`
 
-// What the rest of the app is allowed to see: never the password
-function toPublicUser(user) {
-  return { id: user.id, name: user.name, email: user.email, initials: initialsOf(user.name) }
-}
-
-export async function register({ name, email, password }) {
-  await wait(FAKE_DELAY_MS)
-  const users = readUsers()
-  const cleanEmail = normalizeEmail(email)
-
-  if (users.some((u) => u.email === cleanEmail)) {
-    throw new AuthError('email-taken', 'An account with this email already exists. Try signing in.')
+  let res
+  try {
+    res = await fetch(`${API_URL}${path}`, { method, headers, body: body && JSON.stringify(body), signal })
+  } catch (err) {
+    if (err.name === 'AbortError') throw err
+    throw new AuthError('network', 'Could not reach the server. Check your connection.')
   }
 
-  const user = { id: crypto.randomUUID(), name: name.trim(), email: cleanEmail, password }
-  writeUsers([...users, user])
-  localStorage.setItem(SESSION_KEY, user.id)
-  return toPublicUser(user)
+  const data = res.status === 204 ? null : await res.json().catch(() => null)
+
+  if (!res.ok) {
+    // Token missing or expired on a protected call: forget it and tell the app
+    if (res.status === 401 && token && path !== '/api/auth/login') {
+      saveToken(null)
+      window.dispatchEvent(new Event('darb:signed-out'))
+    }
+    const code = CODES[res.status] ?? (res.status === 403 ? 'forbidden' : 'server')
+    throw new AuthError(code, data?.error ?? 'Something went wrong on our side. Try again in a moment.', data?.fields)
+  }
+  return data
+}
+
+export async function register({ name, email, password, password2 }) {
+  const { token, user } = await apiFetch('/api/auth/register', { method: 'POST', body: { name, email, password, password2 } })
+  saveToken(token)
+  return user
 }
 
 export async function signIn({ email, password }) {
-  await wait(FAKE_DELAY_MS)
-  const cleanEmail = normalizeEmail(email)
-  const user = readUsers().find((u) => u.email === cleanEmail && u.password === password)
-
-  // Same error whether the email or the password was wrong
-  if (!user) {
-    throw new AuthError('invalid-credentials', 'That email and password do not match')
-  }
-
-  localStorage.setItem(SESSION_KEY, user.id)
-  return toPublicUser(user)
+  const { token, user } = await apiFetch('/api/auth/login', { method: 'POST', body: { email, password } })
+  saveToken(token)
+  return user
 }
 
+// Nothing to tell the server: forgetting the token is signing out
 export async function signOut() {
-  await wait(FAKE_DELAY_MS / 2)
-  localStorage.removeItem(SESSION_KEY)
+  saveToken(null)
 }
 
 // Who is signed in right now (used when the page loads)
 export async function getSession() {
-  await wait(FAKE_DELAY_MS / 2)
-  const id = localStorage.getItem(SESSION_KEY)
-  const user = readUsers().find((u) => u.id === id)
-  return user ? toPublicUser(user) : null
-}
-
-// Development only: the "Viewing as" switch uses this to become a sample user
-// without typing a password. null signs out.
-export async function signInAs(id) {
-  if (id === null) {
-    localStorage.removeItem(SESSION_KEY)
+  if (!getToken()) return null
+  try {
+    const { user } = await apiFetch('/api/auth/me')
+    return user
+  } catch {
+    // Expired token (already forgotten above) or server asleep: start signed out
     return null
   }
-  const user = readUsers().find((u) => u.id === id)
-  if (!user) throw new AuthError('unknown-user', 'There is no test user with that id')
-  localStorage.setItem(SESSION_KEY, user.id)
-  return toPublicUser(user)
+}
+
+// Development only: the "Viewing as" switch signs in as a seeded sample user.
+// Sample accounts are firstname.lastname@lau.edu with password123 (see server/src/seed.js).
+export async function signInAs(id) {
+  if (id === null) {
+    saveToken(null)
+    return null
+  }
+  const sample = users[id]
+  if (!sample) throw new AuthError('unknown-user', 'There is no test user with that id')
+  const email = `${sample.name.toLowerCase().replace(/\s+/g, '.')}@lau.edu`
+  return signIn({ email, password: 'password123' })
 }
