@@ -60,6 +60,7 @@ export default function DriverPage() {
   }
 
   const upcoming = data.upcoming
+  const tiles = stats(driver)
   const firstName = driver.name.split(' ')[0]
   const isMe = viewer && viewer.id === driver.id
 
@@ -70,21 +71,26 @@ export default function DriverPage() {
       <section className="mt-3 overflow-hidden rounded-card border border-line bg-surface">
         <div className="h-28 bg-brand-900"></div>
         <div className="px-6 pb-6">
-          <div className="-mt-10 flex flex-wrap items-end gap-5">
-            <span className="inline-flex h-20 w-20 items-center justify-center rounded-full border-4 border-surface bg-brand-100 font-display text-2xl font-bold text-brand-800">
+          {/* Only the avatar overlaps the dark band; the name stays below it on the light card */}
+          <div className="flex flex-wrap items-start gap-5">
+            <span className="-mt-10 inline-flex h-20 w-20 shrink-0 items-center justify-center rounded-full border-4 border-surface bg-brand-100 font-display text-2xl font-bold text-brand-800">
               {driver.initials}
             </span>
-            <div className="min-w-[12rem] flex-1">
+            <div className="min-w-[12rem] flex-1 pt-3">
               <h1 className="font-display text-3xl font-bold tracking-tight text-brand-900">{driver.name}</h1>
-              <p className="mt-1 text-sm text-muted">{driver.major} &middot; {driver.routine.replace('→', '→')}</p>
+              {(driver.major || driver.routine) && (
+                <p className="mt-1 text-sm text-muted">{[driver.major, driver.routine].filter(Boolean).join(' · ')}</p>
+              )}
             </div>
             {!isMe && (
-              <Button variant="secondary" size="sm" disabled title="Messaging arrives in a later phase">Message</Button>
+              <span className="pt-4">
+                <Button variant="secondary" size="sm" disabled title="Messaging arrives in a later phase">Message</Button>
+              </span>
             )}
           </div>
 
-          <dl className="mt-7 grid grid-cols-2 gap-5 sm:grid-cols-4">
-            {stats(driver).map(([label, value]) => (
+          <dl className={`mt-7 grid grid-cols-2 gap-5 ${tiles.length === 4 ? 'sm:grid-cols-4' : 'sm:grid-cols-3'}`}>
+            {tiles.map(([label, value]) => (
               <div key={label} className="rounded-card bg-brand-50 px-4 py-3">
                 <dt className="text-xs font-semibold uppercase tracking-wide text-muted">{label}</dt>
                 <dd className="mt-1 font-display text-2xl font-bold tabular-nums text-brand-900">{value}</dd>
