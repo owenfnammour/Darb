@@ -4,27 +4,28 @@ import Breadcrumb from '../components/Breadcrumb.jsx'
 import Button from '../components/Button.jsx'
 import SeatCounter from '../components/SeatCounter.jsx'
 import { EmptyState, ErrorState, Skeleton } from '../components/PageStates.jsx'
-import usePageState from '../hooks/usePageState.js'
-import { useRides, useViewer } from '../state/context.js'
-import { NOW, shortDate, timeLabel, users } from '../data/rides.js'
+import useApi from '../hooks/useApi.js'
+import { useViewer } from '../state/context.js'
+import { shortDate, timeLabel } from '../data/rides.js'
+import { getDriver } from '../lib/rideApi.js'
 import { seatCount } from '../data/seats.js'
 
 // Only drivers have these numbers; a plain rider has no profile to show.
+// On-time rate is not tracked yet, so that tile only appears once the API sends a number.
 const stats = (d) => [
   ['Rides driven', d.ridesDriven],
   ['Seats shared', d.seatsShared],
-  ['On time', `${d.onTime}%`],
-  ['Member since', d.memberSince],
+  ...(d.onTime == null ? [] : [['On time', `${d.onTime}%`]]),
+  ['Member since', d.memberSince ? new Date(d.memberSince).toLocaleDateString('en-US', { month: 'short', year: 'numeric' }) : '-'],
 ]
 
 // A driver's public page. It never shows a phone number: that is revealed to a rider only once
 // their request is accepted (and in Phase 2 the server decides that, not this page).
 export default function DriverPage() {
   const { id } = useParams()
-  const { rides } = useRides()
   const { viewer } = useViewer()
-  const { status, retry } = usePageState()
-  const driver = users[id]?.ridesDriven !== undefined ? users[id] : null
+  const { data, status, retry } = useApi((signal) => getDriver(id, signal), `${id}:${viewer?.id ?? 'out'}`)
+  const driver = data?.driver
 
   if (status === 'loading') {
     return (
@@ -49,7 +50,7 @@ export default function DriverPage() {
     )
   }
 
-  if (!driver) {
+  if (status === 'notfound' || !driver) {
     return (
       <PageShell active="Find a ride">
         <Breadcrumb current="Driver" />
@@ -58,9 +59,7 @@ export default function DriverPage() {
     )
   }
 
-  const upcoming = rides
-    .filter((r) => r.driverId === driver.id && !r.cancelled && new Date(r.departsAt) > NOW)
-    .sort((a, b) => new Date(a.departsAt) - new Date(b.departsAt))
+  const upcoming = data.upcoming
   const firstName = driver.name.split(' ')[0]
   const isMe = viewer && viewer.id === driver.id
 
