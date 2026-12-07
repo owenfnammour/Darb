@@ -41,14 +41,17 @@ export default function Register() {
     setSubmitting(true)
     try {
       // On success the new user is signed in, and the check below sends them on
-      await register({ name: values.name, email: values.email, password: values.password })
+      await register({ name: values.name, email: values.email, password: values.password, password2: values.password2 })
     } catch (error) {
       if (error instanceof AuthError && error.code === 'email-taken') {
         // The user knows exactly what to fix, so the message sits on the field
         setErrors((current) => ({ ...current, email: error.message }))
         document.getElementById('register-email')?.focus()
+      } else if (error instanceof AuthError && error.fields) {
+        // The server's checks disagreed with ours: show its messages under each box
+        setErrors(error.fields)
       } else {
-        setFormError({ title: 'Something went wrong on our side', detail: 'Try again in a moment.' })
+        setFormError({ title: error.message || 'Something went wrong on our side', detail: 'Try again in a moment.' })
       }
     } finally {
       setSubmitting(false)
