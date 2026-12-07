@@ -133,6 +133,11 @@ Every error comes back as `{ "error": "message" }` with one of these codes: `400
 | `GET` | `/api/auth/me` | Yes | Nothing | `200` `{ user }` for the token. `401` no token, or it is expired or invalid. |
 | `GET` | `/api/me/requests` | Yes | Nothing | `200` array of upcoming rides the user asked to join (cancelled ones included), soonest first, same shape as `GET /api/rides` without riders' messages. `401`. |
 | `DELETE` | `/api/rides/:rideId/requests/:requestId` | Yes | Nothing | `200` `{ request }` now `withdrawn`. `401`. `403` the request belongs to someone else. `404` no such ride or request. `409` already closed, or the ride has left. `400` malformed id. |
+| `GET` | `/api/rides/:id` | Optional | Nothing | `200` the ride with its car, driver and requests, filtered for whoever is looking (see below). `404` unknown or malformed id. |
+| `POST` | `/api/rides/:id/requests` | Yes | `{ seats, message }` | `201` `{ request }`, `pending`, or `waitlisted` when the car is full. `400` bad seats or message over 140 characters. `403` your own ride. `409` cancelled, departed, already requested, or you hold a seat on a ride within three hours. |
+| `PATCH` | `/api/rides/:id/requests/:requestId` | Yes | `{ status: "accepted" | "declined" }` | `200` `{ request }`. `403` not the driver. `409` not pending, would overfill the car, or the rider has a seat within three hours. |
+| `POST` | `/api/rides/:id/cancel` | Yes | Nothing | `200` the cancelled ride. `403` not the driver. `409` already cancelled or departed. |
+| `GET` | `/api/drivers/:id` | Optional | Nothing | `200` `{ driver, upcoming }`: name, major, routine, member since, rides driven, seats shared, and upcoming rides. No email or phone. `404` unknown id. |
 
 *Each member adds their own routes to this table.*
 
@@ -153,6 +158,10 @@ Riders' messages to the driver and drivers' emails are left out on purpose. Filt
 **Signing in.** Register and login answer with a JSON Web Token. Send it on every call marked "Token: Yes" as the header `Authorization: Bearer <token>`. It holds only the user's id and lasts `JWT_EXPIRES_IN` (1 day). A `user` looks like `{ "id", "name", "email", "major", "routine", "initials" }`; the password hash is never sent.
 
 **Leaving a ride** (`DELETE /api/rides/:rideId/requests/:requestId`) works for a pending request, an accepted seat or a place in the queue. The server loads the ride, finds the request, and answers `403` unless the request's `rider` is the user in the token. The request is kept with status `withdrawn`. If it held an accepted seat, the freed seats are offered to the queue in order: those who fit become `pending`, so the driver still decides.
+
+**Ride detail privacy.** `GET /api/rides/:id` shows the driver every request with the rider's name and message. A rider sees their own request in full; everyone sees the names of people in the queue; other accepted or pending riders appear as `rider: null`, and other people's declined or withdrawn requests are left out. The owner also gets `canAccept` on each pending request, and a signed-in rider with no request gets `conflictsWith` when they already hold a seat within three hours.
+
+**House rules are enforced here, not in the browser:** accepted seats never exceed the seats offered, a rider cannot hold accepted seats on two rides leaving within three hours, freed seats are offered to the queue in order, and a ride that fills up moves its pending requests to the queue. Two edits at once on the same ride answer `409` instead of overwriting each other.
 
 ## Database
 

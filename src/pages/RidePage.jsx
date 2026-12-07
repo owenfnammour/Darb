@@ -7,16 +7,15 @@ import CarPanel from '../components/CarPanel.jsx'
 import RequestList from '../components/RequestList.jsx'
 import StatusPill from '../components/StatusPill.jsx'
 import { ErrorState, Skeleton } from '../components/PageStates.jsx'
-import usePageState from '../hooks/usePageState.js'
-import { useRides, useViewer } from '../state/context.js'
+import useApi from '../hooks/useApi.js'
+import { useViewer } from '../state/context.js'
+import { getRide } from '../lib/rideApi.js'
 import { longDate, timeLabel } from '../data/rides.js'
 
 export default function RidePage() {
   const { id } = useParams()
-  const { rides } = useRides()
   const { viewer } = useViewer()
-  const { status, retry } = usePageState()
-  const ride = rides.find((r) => String(r.id) === id)
+  const { data: ride, status, reload, retry } = useApi((signal) => getRide(id, signal), `${id}:${viewer?.id ?? 'out'}`)
 
   if (status === 'loading') {
     return (
@@ -40,7 +39,7 @@ export default function RidePage() {
     )
   }
 
-  if (!ride) {
+  if (status === 'notfound' || !ride) {
     return (
       <PageShell active="Find a ride">
         <Breadcrumb current="Ride" />
@@ -77,9 +76,9 @@ export default function RidePage() {
         </Link>
       </div>
 
-      <RideActions key={`${ride.id}-${viewer?.id ?? 'out'}`} ride={ride} viewer={viewer} />
+      <RideActions key={`${ride.id}-${viewer?.id ?? 'out'}`} ride={ride} viewer={viewer} onChanged={reload} />
       <CarPanel ride={ride} viewer={viewer} />
-      {isOwner && !ride.cancelled && <RequestList ride={ride} />}
+      {isOwner && !ride.cancelled && <RequestList ride={ride} onChanged={reload} />}
     </PageShell>
   )
 }

@@ -1,7 +1,6 @@
 import SeatCounter, { SeatRow } from './SeatCounter.jsx'
 import Avatar from './Avatar.jsx'
 import { queue } from '../data/seats.js'
-import { users } from '../data/rides.js'
 
 // "Who is in the car": the seats, where to meet, and, when the car is full, the line of people waiting
 export default function CarPanel({ ride, viewer }) {
@@ -34,7 +33,7 @@ export default function CarPanel({ ride, viewer }) {
           <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">Waiting for a seat</h3>
           <ol className="mt-3 space-y-2">
             {line.map((request, i) => {
-              const rider = users[request.riderId]
+              const rider = request.rider
               const you = viewer && viewer.id === request.riderId
               return (
                 <li
