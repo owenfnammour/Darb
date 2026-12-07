@@ -14,6 +14,9 @@ export function errorHandler(err, req, res, next) {
   } else if (err.type === 'entity.parse.failed') {
     status = 400
     message = 'The request body is not valid JSON.'
+  } else if (err.type === 'entity.too.large') {
+    status = 413
+    message = 'The request is too large.'
   } else if (err.name === 'CastError') {
     status = 400
     message = `Invalid ${err.path}: ${err.value}`
