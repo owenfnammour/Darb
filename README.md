@@ -73,6 +73,8 @@ npm run dev
 | `server/.env` | `PORT` | Port the API listens on (default `4000`) |
 | `server/.env` | `CLIENT_ORIGIN` | Front-end address allowed to call the API (CORS), e.g. `http://localhost:5173` |
 | `server/.env` | `MONGODB_URI` | MongoDB Atlas connection string, ending in `/darb`. **Secret.** |
+| `server/.env` | `JWT_SECRET` | Signs and checks login tokens. Any long random text. **Secret.** |
+| `server/.env` | `JWT_EXPIRES_IN` | How long a login lasts, e.g. `1d` |
 | `.env` | `VITE_API_URL` | Address of the API. Optional locally (defaults to `http://localhost:4000`) |
 
 Neither `.env` is committed. Copy the `.env.example` next to each one.
@@ -126,6 +128,11 @@ Every error comes back as `{ "error": "message" }` with one of these codes: `400
 |---|---|---|---|---|
 | `GET` | `/api/health` | No | Nothing | `200` `{ "ok": true }` |
 | `GET` | `/api/rides` | No | Nothing | `200` array of upcoming rides, soonest first. `500` if the database is down. |
+| `POST` | `/api/auth/register` | No | `{ name, email, password, password2 }` | `201` `{ token, user }`. `400` `{ error, fields }` with one message per field. `409` email already has an account. |
+| `POST` | `/api/auth/login` | No | `{ email, password }` | `200` `{ token, user }`. `400` a box is empty. `401` wrong email or password (same message for both). |
+| `GET` | `/api/auth/me` | Yes | Nothing | `200` `{ user }` for the token. `401` no token, or it is expired or invalid. |
+| `GET` | `/api/me/requests` | Yes | Nothing | `200` array of upcoming rides the user asked to join (cancelled ones included), soonest first, same shape as `GET /api/rides` without riders' messages. `401`. |
+| `DELETE` | `/api/rides/:rideId/requests/:requestId` | Yes | Nothing | `200` `{ request }` now `withdrawn`. `401`. `403` the request belongs to someone else. `404` no such ride or request. `409` already closed, or the ride has left. `400` malformed id. |
 
 *Each member adds their own routes to this table.*
 
@@ -142,6 +149,10 @@ Every error comes back as `{ "error": "message" }` with one of these codes: `400
 ```
 
 Riders' messages to the driver and drivers' emails are left out on purpose. Filtering by route, day, seats and price is done in the browser.
+
+**Signing in.** Register and login answer with a JSON Web Token. Send it on every call marked "Token: Yes" as the header `Authorization: Bearer <token>`. It holds only the user's id and lasts `JWT_EXPIRES_IN` (1 day). A `user` looks like `{ "id", "name", "email", "major", "routine", "initials" }`; the password hash is never sent.
+
+**Leaving a ride** (`DELETE /api/rides/:rideId/requests/:requestId`) works for a pending request, an accepted seat or a place in the queue. The server loads the ride, finds the request, and answers `403` unless the request's `rider` is the user in the token. The request is kept with status `withdrawn`. If it held an accepted seat, the freed seats are offered to the queue in order: those who fit become `pending`, so the driver still decides.
 
 ## Database
 
@@ -173,7 +184,7 @@ Relationships: a ride belongs to its driver, and each request belongs to its rid
 | Owen Nammour | **Front end:** `pages/Home.jsx`, `pages/Browse.jsx`, `RideCard.jsx`, `RideCardSkeleton.jsx`, `SeatCounter.jsx`, `SeatGlyph.jsx`, `StatusPill.jsx`, `RoadLine.jsx`, `Button.jsx`, `Footer.jsx`, `lib/api.js`, `hooks/useApiRides.js` (shared: `Header.jsx`, `data/seats.js`, `data/rides.js`). **Back end:** `server.js`, `app.js`, `db.js`, `seed.js`, `models/`, `middleware/`, `utils/HttpError.js`, `GET /api/rides` in `routes/rides.js`. |
 | Saad El Chakra | *to fill in* |
 | Fatme Akar | *to fill in* |
-| Hana Ali | *to fill in* |
+| Hana Ali | **Front end:** `pages/SignIn.jsx`, `pages/Register.jsx`, `pages/MyRidesRiding.jsx`, `components/MyRidesTabs.jsx`, `components/riding/RidingRow.jsx`, `components/auth/` (`FormField`, `FormAlert`, `AuthLayout`), `context/AuthProvider.jsx`, `context/authContext.js`, `lib/authApi.js` (token, `apiFetch`), `lib/ridingApi.js`, `lib/validation.js`, `lib/riding.js`, `lib/afterSignIn.js` (shared: `Header.jsx`, `state/Providers.jsx`). **Back end:** `routes/auth.js` (register, login, me), `middleware/requireAuth.js`, `routes/riding.js` (`GET /api/me/requests`, `DELETE /api/rides/:rideId/requests/:requestId`). |
 
 ## Problems we hit
 
@@ -182,6 +193,10 @@ Relationships: a ride belongs to its driver, and each request belongs to its rid
 - **Atlas refused the connection** after our IP address changed. Fixed by adding my current IP address to the allowed IP addresses that are able to use the Database in Network Access.
 - **`GET /api/rides` returned 500** because the User model was never loaded on the server, so Mongoose could not fill in each ride's driver. Fixed by importing the model in the route.
 - **Rides could show under the wrong day** because the API sends UTC times and Browse read the date straight from the text. Fixed by converting to local time first.
+
+- **One set of rules on both sides.** The register form and the API must agree on what a valid name, email and password are. Instead of writing the rules twice, the server imports the same `src/lib/validation.js` the forms use, and the leave route counts seats with the same `src/data/seats.js`. That only works because those files are plain JavaScript with no React in them.
+- **The login check could not see the password hash.** The User model hides `passwordHash` (`select: false`) so it can never be sent out by mistake, which also meant login got a user with no hash to compare. Fixed by asking for it in that one query only: `.select('+passwordHash')`.
+- **A token that expires while the app is open.** Pages kept showing a signed-in user after the token had expired, and every call failed. Now every call goes through `apiFetch`: on a `401` it forgets the token and tells `AuthProvider`, which signs the user out, so the page shows its signed-out version with a Sign in link.
 
 *Each member adds their own.*
 
