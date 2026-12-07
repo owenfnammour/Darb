@@ -23,7 +23,15 @@ router.get('/me/requests', requireAuth, async (req, res) => {
     .populate({ path: 'driver', select: 'name', model: User })
     .sort({ departsAt: 1 })
 
-  res.json(rides)
+  const mine = rides.map((ride) => {
+    const json = ride.toJSON()
+    json.requests = json.requests.map((request) =>
+      request.rider.toString() === req.user.id ? request : { ...request, rider: null },
+    )
+    return json
+  })
+
+  res.json(mine)
 })
 
 // DELETE /api/rides/:rideId/requests/:requestId  (token required)
