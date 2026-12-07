@@ -6,8 +6,8 @@ import Button from '../components/Button.jsx'
 import RideCard from '../components/RideCard.jsx'
 import RideCardSkeleton from '../components/RideCardSkeleton.jsx'
 import { ErrorState } from '../components/PageStates.jsx'
-import usePageState from '../hooks/usePageState.js'
-import { useRides, useViewer } from '../state/context.js'
+import useApiRides from '../hooks/useApiRides.js'
+import { useViewer } from '../state/context.js'
 import { seatCount } from '../data/seats.js'
 
 const RIDES_PER_PAGE = 4
@@ -16,9 +16,9 @@ const fieldClass =
   'w-full rounded-card border border-line bg-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-muted/60 focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-100'
 const labelClass = 'text-xs font-semibold uppercase tracking-wide text-muted'
 
-// The day a ride leaves, as 'YYYY-MM-DD' (the same format an <input type="date"> uses)
+// The day a ride leaves, local time, as 'YYYY-MM-DD' (the same format an <input type="date"> uses)
 function dayOf(ride) {
-  return ride.departsAt.slice(0, 10)
+  return new Date(ride.departsAt).toLocaleDateString('en-CA')
 }
 
 // '2026-11-02' -> 'Monday 2 November'
@@ -33,10 +33,8 @@ function routeOf(ride) {
 export default function Browse() {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
-  const { rides } = useRides()
+  const { rides, status, retry } = useApiRides()
   const { viewer } = useViewer()
-  // 'loading', 'error' or 'ready'. Add ?state=loading or ?state=error to the address to see them.
-  const { status, retry } = usePageState()
 
   const from = params.get('from') ?? ''
   const to = params.get('to') ?? ''
