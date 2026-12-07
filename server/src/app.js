@@ -2,6 +2,8 @@ import express from 'express'
 import cors from 'cors'
 import logger from './middleware/logger.js'
 import ridesRouter from './routes/rides.js'
+import authRouter from './routes/auth.js'
+import ridingRouter from './routes/riding.js'
 import { notFound, errorHandler } from './middleware/errorHandler.js'
 
 const app = express()
@@ -15,7 +17,9 @@ app.get('/api/health', (req, res) => {
   res.json({ ok: true })
 })
 
+app.use('/api/auth', authRouter)
 app.use('/api/rides', ridesRouter)
+app.use('/api', ridingRouter)
 app.use(notFound)
 app.use(errorHandler)
 
