@@ -23,13 +23,15 @@ router.get('/me/requests', requireAuth, async (req, res) => {
     .populate({ path: 'driver', select: 'name', model: User })
     .sort({ departsAt: 1 })
 
-  const mine = rides.map((ride) => {
-    const json = ride.toJSON()
-    json.requests = json.requests.map((request) =>
-      request.rider.toString() === req.user.id ? request : { ...request, rider: null },
-    )
-    return json
-  })
+  const mine = rides
+    .filter((ride) => ride.driver)
+    .map((ride) => {
+      const json = ride.toJSON()
+      json.requests = json.requests.map((request) =>
+        request.rider.toString() === req.user.id ? request : { ...request, rider: null },
+      )
+      return json
+    })
 
   res.json(mine)
 })
