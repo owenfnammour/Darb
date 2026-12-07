@@ -6,6 +6,7 @@ import authRouter from './routes/auth.js'
 import ridingRouter from './routes/riding.js'
 import rideDetailRouter from './routes/rideDetail.js'
 import driversRouter from './routes/drivers.js'
+import drivingRouter from './routes/driving.js'
 import { notFound, errorHandler } from './middleware/errorHandler.js'
 
 const app = express()
@@ -24,6 +25,7 @@ app.use('/api/rides', ridesRouter)
 app.use('/api/rides', rideDetailRouter)
 app.use('/api/drivers', driversRouter)
 app.use('/api', ridingRouter)
+app.use('/api', drivingRouter)
 app.use(notFound)
 app.use(errorHandler)
 

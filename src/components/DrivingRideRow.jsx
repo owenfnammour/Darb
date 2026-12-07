@@ -3,10 +3,9 @@ import Button from './Button.jsx'
 import SeatCounter from './SeatCounter.jsx'
 import StatusPill from './StatusPill.jsx'
 import { shortDate, timeLabel } from '../data/rides.js'
-import { hasDeparted } from '../lib/rideForm.js'
 
 export default function DrivingRideRow({ ride, viewer, onReview }) {
-  const departed = hasDeparted(ride.departsAt)
+  const departed = ride.departed
   const pending = ride.requests.filter((request) => request.status === 'pending').length
   return <li className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-card border border-line bg-surface px-5 py-4">
     <div className="min-w-0 flex-1">

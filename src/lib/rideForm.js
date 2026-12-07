@@ -67,11 +67,13 @@ export function formToRide(values) {
 }
 
 
-// Phase 1 has no vehicle profile screen. Prefer a supplied capacity, otherwise use
-// the documented demo cars; these defaults do not change the shared user records.
-export function passengerCapacity(viewer) {
+// There is no vehicle profile yet. Prefer a supplied capacity, otherwise the demo cars or 4.
+// When editing, a ride already offering more seats (the seeded 5-seat cars) stays editable.
+// The API uses this same function, so the form and the server agree.
+export function passengerCapacity(viewer, ride) {
   if (Number.isInteger(viewer?.passengerCapacity) && viewer.passengerCapacity > 0) return viewer.passengerCapacity
-  return { karim: 5, hana: 5, fatme: 4 }[viewer?.id] ?? 4
+  const base = { karim: 5, hana: 5, fatme: 4 }[viewer?.id] ?? 4
+  return Math.max(base, ride?.seatsOffered ?? 0)
 }
 
 export function prepareDriverRide(rides, values, viewer, rideId, newId, now = NOW) {
