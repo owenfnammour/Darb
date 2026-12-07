@@ -69,7 +69,9 @@ const publicUser = (user) => ({ id: user.id, name: user.name, initials: user.ini
 export function serializeRide(ride, viewerId) {
   const isOwner = Boolean(viewerId) && ride.driver.id === viewerId
 
+  // r.rider is null when that rider's account was deleted: there is no one to show
   const requests = ride.requests
+    .filter((r) => r.rider)
     .filter((r) => isOwner || r.rider.id === viewerId || ACTIVE.includes(r.status))
     .map((r) => {
       const own = Boolean(viewerId) && r.rider.id === viewerId

@@ -104,6 +104,22 @@ describe('GET /api/rides/:id', () => {
     assert.equal((await call('GET', `/api/rides/${far.id}`, { as: people.hana })).body.conflictsWith, null)
   })
 
+  it('copes with deleted accounts: no driver is a 404, a missing rider is skipped', async () => {
+    const ride = await makeRide({
+      requests: [
+        { rider: people.hana.id, seats: 1, status: 'waitlisted' },
+        { rider: people.owen.id, seats: 1, status: 'pending' },
+      ],
+    })
+    await User.deleteOne({ _id: people.hana.id })
+    const shown = await call('GET', `/api/rides/${ride.id}`, { as: people.karim })
+    assert.equal(shown.status, 200)
+    assert.deepEqual(shown.body.requests.map((r) => r.rider.name), ['Owen Nammour'])
+
+    await User.deleteOne({ _id: people.karim.id })
+    assert.equal((await call('GET', `/api/rides/${ride.id}`, { as: people.owen })).status, 404)
+  })
+
   it('answers 404 for an unknown or malformed id', async () => {
     assert.equal((await call('GET', `/api/rides/${new mongoose.Types.ObjectId()}`)).status, 404)
     assert.equal((await call('GET', '/api/rides/nope')).status, 404)

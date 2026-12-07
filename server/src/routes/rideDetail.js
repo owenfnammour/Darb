@@ -27,7 +27,8 @@ async function loadRide(id) {
   const ride = await Ride.findById(id)
     .populate({ path: 'driver', select: 'name', model: User })
     .populate({ path: 'requests.rider', select: 'name', model: User })
-  if (!ride) throw new HttpError(404, 'That ride does not exist.')
+  // A ride whose driver's account was deleted is hidden everywhere, like the ride list does
+  if (!ride || !ride.driver) throw new HttpError(404, 'That ride does not exist.')
   return ride
 }
 
@@ -74,7 +75,7 @@ router.get('/:id', optionalAuth, async (req, res) => {
       request.canAccept = await acceptCheck(plain, plain.requests.id(request.id))
     }
   } else if (viewerId) {
-    const mine = ride.requests.some((r) => r.rider.id === viewerId && ACTIVE.includes(r.status))
+    const mine = ride.requests.some((r) => r.rider?.id === viewerId && ACTIVE.includes(r.status))
     const clash = mine ? null : await findConflict(ride, viewerId)
     body.conflictsWith = clash ? { id: clash.id, departsAt: clash.departsAt } : null
   }
