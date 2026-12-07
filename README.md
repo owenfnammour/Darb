@@ -91,7 +91,7 @@ Neither `.env` is committed. Copy the `.env.example` next to each one.
 
 Post trips at `/post`, edit at `/post?edit=ID` or `/ride/:id/edit`, and review requests at `/my-rides/driving`. Drivers can accept, decline, edit, and cancel before departure. Cancellation and declining a request ask for confirmation.
 
-Phase 1 stores rides in memory; reloading restores the sample data. All ride departure checks and form validation use the fixed demo `NOW` in `src/data/rides.js`. Form dates use Asia/Beirut and are stored as ISO instants. Vehicle capacity uses `viewer.passengerCapacity` when supplied, otherwise Karim/Hana have 5 passenger seats and other accounts have 4.
+Rides are saved through the API (`POST /api/rides`, `PATCH /api/rides/:id`) and Driving loads `GET /api/me/rides`; accept, decline and cancel use the Ride detail routes. The form checks the real current time, and the server checks again with the same `validateRide`. Form dates use Asia/Beirut (including daylight saving) and are stored as ISO instants. A car seats 4 passengers, or more when the ride being edited already offers more.
 
 
 ## Project structure
@@ -137,6 +137,9 @@ Every error comes back as `{ "error": "message" }` with one of these codes: `400
 | `POST` | `/api/rides/:id/requests` | Yes | `{ seats, message }` | `201` `{ request }`, `pending`, or `waitlisted` when the car is full. `400` bad seats or message over 140 characters. `403` your own ride. `409` cancelled, departed, already requested, or you hold a seat on a ride within three hours. |
 | `PATCH` | `/api/rides/:id/requests/:requestId` | Yes | `{ status: "accepted" | "declined" }` | `200` `{ request }`. `403` not the driver. `409` not pending, would overfill the car, or the rider has a seat within three hours. |
 | `POST` | `/api/rides/:id/cancel` | Yes | Nothing | `200` the cancelled ride. `403` not the driver. `409` already cancelled or departed. |
+| `POST` | `/api/rides` | Yes | `{ from, to, departsAt, seatsOffered, price, notes }` | `201` the new ride, as its driver sees it. `400` `{ error, fields }` with one message per form field (`origin`, `destination`, `date`, `time`, `offeredSeats`, `price`, `notes`). |
+| `PATCH` | `/api/rides/:id` | Yes | Same as `POST /api/rides` | `200` the updated ride. `400` `{ error, fields }`, including fewer seats than are already accepted. `403` not the driver. `404` unknown or malformed id. `409` cancelled, departed, the new time clashes with another seat an accepted rider holds, or the ride changed at the same moment. |
+| `GET` | `/api/me/rides` | Yes | Nothing | `200` the user's upcoming, not-cancelled rides as their driver, soonest first, shaped like `GET /api/rides/:id` for the driver (riders' names, notes, and `canAccept` on each pending request). `401`. |
 | `GET` | `/api/drivers/:id` | Optional | Nothing | `200` `{ driver, upcoming }`: name, major, routine, member since, rides driven, seats shared, and upcoming rides. No email or phone. `404` unknown id. |
 
 *Each member adds their own routes to this table.*
@@ -192,7 +195,7 @@ Relationships: a ride belongs to its driver, and each request belongs to its rid
 |---|---|
 | Owen Nammour | **Front end:** `pages/Home.jsx`, `pages/Browse.jsx`, `RideCard.jsx`, `RideCardSkeleton.jsx`, `SeatCounter.jsx`, `SeatGlyph.jsx`, `StatusPill.jsx`, `RoadLine.jsx`, `Button.jsx`, `Footer.jsx`, `lib/api.js`, `hooks/useApiRides.js` (shared: `Header.jsx`, `data/seats.js`, `data/rides.js`). **Back end:** `server.js`, `app.js`, `db.js`, `seed.js`, `models/`, `middleware/`, `utils/HttpError.js`, `GET /api/rides` in `routes/rides.js`. |
 | Saad El Chakra | *to fill in* |
-| Fatme Akar | *to fill in* |
+| Fatme Akar | **Front end:** `pages/PostRidePage.jsx`, `pages/MyRidesDriving.jsx`, `components/RideForm.jsx`, `components/DriverRequests.jsx`, `components/DrivingRideRow.jsx`, `components/ConfirmDialog.jsx`, `lib/rideForm.js` (form rules, shared with the API), `lib/drivingApi.js`, `tests/driving/`. **Back end:** `routes/driving.js` (`POST /api/rides`, `PATCH /api/rides/:id`, `GET /api/me/rides`), `test/driving.test.js`. Accept, decline and cancel reuse `routes/rideDetail.js`. |
 | Hana Ali | **Front end:** `pages/SignIn.jsx`, `pages/Register.jsx`, `pages/MyRidesRiding.jsx`, `components/MyRidesTabs.jsx`, `components/riding/RidingRow.jsx`, `components/auth/` (`FormField`, `FormAlert`, `AuthLayout`), `context/AuthProvider.jsx`, `context/authContext.js`, `lib/authApi.js` (token, `apiFetch`), `lib/ridingApi.js`, `lib/validation.js`, `lib/riding.js`, `lib/afterSignIn.js` (shared: `Header.jsx`, `state/Providers.jsx`). **Back end:** `routes/auth.js` (register, login, me), `middleware/requireAuth.js`, `routes/riding.js` (`GET /api/me/requests`, `DELETE /api/rides/:rideId/requests/:requestId`). |
 
 ## Problems we hit
@@ -206,6 +209,10 @@ Relationships: a ride belongs to its driver, and each request belongs to its rid
 - **One set of rules on both sides.** The register form and the API must agree on what a valid name, email and password are. Instead of writing the rules twice, the server imports the same `src/lib/validation.js` the forms use, and the leave route counts seats with the same `src/data/seats.js`. That only works because those files are plain JavaScript with no React in them.
 - **The login check could not see the password hash.** The User model hides `passwordHash` (`select: false`) so it can never be sent out by mistake, which also meant login got a user with no hash to compare. Fixed by asking for it in that one query only: `.select('+passwordHash')`.
 - **A token that expires while the app is open.** Pages kept showing a signed-in user after the token had expired, and every call failed. Now every call goes through `apiFetch`: on a `401` it forgets the token and tells `AuthProvider`, which signs the user out, so the page shows its signed-out version with a Sign in link.
+- **The form and the API could disagree on what a valid ride is.** Fixed by having `routes/driving.js` import the form's own `validateRide`, converting the API's `{ from, to, departsAt, ... }` into the form's fields first. The API answers with one message per form field, so a refused ride shows the error under the box the user typed in.
+- **Seeded rides became impossible to edit.** Car capacity was looked up by the Phase 1 sample ids (`karim`, `hana`), which no longer match the database ids, so every driver fell back to 4 seats and Karim's 5-seat rides failed validation. Fixed by never letting the capacity drop below the seats the ride already offers.
+- **Editing seats left the queue stuck.** Offering more seats did not reach the people waiting, and offering exactly the accepted seats left others pending on a full car. Fixed by running the same `closeIfFull` and `offerFreedSeats` rules after every edit.
+- **An edit and an accept at the same moment could oversell the car.** Mongoose only version-checks array changes, so an edit that lowered the seats could save on top of an accept it never saw, or undo it. Fixed by saving the edit with one `updateOne` that only applies if no request changed since the ride was read, and that bumps the version so a stale accept is refused with `409`.
 
 *Each member adds their own.*
 
