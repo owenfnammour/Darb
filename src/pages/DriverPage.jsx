@@ -4,27 +4,28 @@ import Breadcrumb from '../components/Breadcrumb.jsx'
 import Button from '../components/Button.jsx'
 import SeatCounter from '../components/SeatCounter.jsx'
 import { EmptyState, ErrorState, Skeleton } from '../components/PageStates.jsx'
-import usePageState from '../hooks/usePageState.js'
-import { useRides, useViewer } from '../state/context.js'
-import { NOW, shortDate, timeLabel, users } from '../data/rides.js'
+import useApi from '../hooks/useApi.js'
+import { useViewer } from '../state/context.js'
+import { shortDate, timeLabel } from '../data/rides.js'
+import { getDriver } from '../lib/rideApi.js'
 import { seatCount } from '../data/seats.js'
 
 // Only drivers have these numbers; a plain rider has no profile to show.
+// On-time rate is not tracked yet, so that tile only appears once the API sends a number.
 const stats = (d) => [
   ['Rides driven', d.ridesDriven],
   ['Seats shared', d.seatsShared],
-  ['On time', `${d.onTime}%`],
-  ['Member since', d.memberSince],
+  ...(d.onTime == null ? [] : [['On time', `${d.onTime}%`]]),
+  ['Member since', d.memberSince ? new Date(d.memberSince).toLocaleDateString('en-US', { month: 'short', year: 'numeric' }) : '-'],
 ]
 
 // A driver's public page. It never shows a phone number: that is revealed to a rider only once
 // their request is accepted (and in Phase 2 the server decides that, not this page).
 export default function DriverPage() {
   const { id } = useParams()
-  const { rides } = useRides()
   const { viewer } = useViewer()
-  const { status, retry } = usePageState()
-  const driver = users[id]?.ridesDriven !== undefined ? users[id] : null
+  const { data, status, retry } = useApi((signal) => getDriver(id, signal), `${id}:${viewer?.id ?? 'out'}`)
+  const driver = data?.driver
 
   if (status === 'loading') {
     return (
@@ -49,7 +50,7 @@ export default function DriverPage() {
     )
   }
 
-  if (!driver) {
+  if (status === 'notfound' || !driver) {
     return (
       <PageShell active="Find a ride">
         <Breadcrumb current="Driver" />
@@ -58,9 +59,8 @@ export default function DriverPage() {
     )
   }
 
-  const upcoming = rides
-    .filter((r) => r.driverId === driver.id && !r.cancelled && new Date(r.departsAt) > NOW)
-    .sort((a, b) => new Date(a.departsAt) - new Date(b.departsAt))
+  const upcoming = data.upcoming
+  const tiles = stats(driver)
   const firstName = driver.name.split(' ')[0]
   const isMe = viewer && viewer.id === driver.id
 
@@ -71,21 +71,26 @@ export default function DriverPage() {
       <section className="mt-3 overflow-hidden rounded-card border border-line bg-surface">
         <div className="h-28 bg-brand-900"></div>
         <div className="px-6 pb-6">
-          <div className="-mt-10 flex flex-wrap items-end gap-5">
-            <span className="inline-flex h-20 w-20 items-center justify-center rounded-full border-4 border-surface bg-brand-100 font-display text-2xl font-bold text-brand-800">
+          {/* Only the avatar overlaps the dark band; the name stays below it on the light card */}
+          <div className="flex flex-wrap items-start gap-5">
+            <span className="-mt-10 inline-flex h-20 w-20 shrink-0 items-center justify-center rounded-full border-4 border-surface bg-brand-100 font-display text-2xl font-bold text-brand-800">
               {driver.initials}
             </span>
-            <div className="min-w-[12rem] flex-1">
+            <div className="min-w-[12rem] flex-1 pt-3">
               <h1 className="font-display text-3xl font-bold tracking-tight text-brand-900">{driver.name}</h1>
-              <p className="mt-1 text-sm text-muted">{driver.major} &middot; {driver.routine.replace('→', '→')}</p>
+              {(driver.major || driver.routine) && (
+                <p className="mt-1 text-sm text-muted">{[driver.major, driver.routine].filter(Boolean).join(' · ')}</p>
+              )}
             </div>
             {!isMe && (
-              <Button variant="secondary" size="sm" disabled title="Messaging arrives in a later phase">Message</Button>
+              <span className="pt-4">
+                <Button variant="secondary" size="sm" disabled title="Messaging arrives in a later phase">Message</Button>
+              </span>
             )}
           </div>
 
-          <dl className="mt-7 grid grid-cols-2 gap-5 sm:grid-cols-4">
-            {stats(driver).map(([label, value]) => (
+          <dl className={`mt-7 grid grid-cols-2 gap-5 ${tiles.length === 4 ? 'sm:grid-cols-4' : 'sm:grid-cols-3'}`}>
+            {tiles.map(([label, value]) => (
               <div key={label} className="rounded-card bg-brand-50 px-4 py-3">
                 <dt className="text-xs font-semibold uppercase tracking-wide text-muted">{label}</dt>
                 <dd className="mt-1 font-display text-2xl font-bold tabular-nums text-brand-900">{value}</dd>

@@ -5,7 +5,7 @@ import { seatCount } from '../data/seats.js'
 const MAX_MESSAGE = 140
 
 // Asking for seats (or for a place in the queue when the ride is full). Validates before sending.
-export default function RequestForm({ ride, full, onSubmit, onCancel }) {
+export default function RequestForm({ ride, full, busy = false, onSubmit, onCancel }) {
   const { left } = seatCount(ride)
   const maxSeats = full ? ride.seatsOffered : left
   const [seats, setSeats] = useState('1')
@@ -69,7 +69,7 @@ export default function RequestForm({ ride, full, onSubmit, onCancel }) {
         </div>
       </div>
       <div className="mt-4 flex gap-2">
-        <Button type="submit" size="sm">{full ? 'Join the queue' : 'Send request'}</Button>
+        <Button type="submit" size="sm" disabled={busy}>{full ? 'Join the queue' : 'Send request'}</Button>
         <Button type="button" variant="ghost" size="sm" onClick={onCancel}>Not now</Button>
       </div>
     </form>

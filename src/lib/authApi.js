@@ -58,7 +58,9 @@ export async function apiFetch(path, { method = 'GET', body, signal } = {}) {
       window.dispatchEvent(new Event('darb:signed-out'))
     }
     const code = CODES[res.status] ?? (res.status === 403 ? 'forbidden' : 'server')
-    throw new AuthError(code, data?.error ?? 'Something went wrong on our side. Try again in a moment.', data?.fields)
+    const error = new AuthError(code, data?.error ?? 'Something went wrong on our side. Try again in a moment.', data?.fields)
+    error.status = res.status // pages that need to tell a 404 from a 500 read this
+    throw error
   }
   return data
 }

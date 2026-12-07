@@ -4,6 +4,8 @@ import logger from './middleware/logger.js'
 import ridesRouter from './routes/rides.js'
 import authRouter from './routes/auth.js'
 import ridingRouter from './routes/riding.js'
+import rideDetailRouter from './routes/rideDetail.js'
+import driversRouter from './routes/drivers.js'
 import { notFound, errorHandler } from './middleware/errorHandler.js'
 
 const app = express()
@@ -19,6 +21,8 @@ app.get('/api/health', (req, res) => {
 
 app.use('/api/auth', authRouter)
 app.use('/api/rides', ridesRouter)
+app.use('/api/rides', rideDetailRouter)
+app.use('/api/drivers', driversRouter)
 app.use('/api', ridingRouter)
 app.use(notFound)
 app.use(errorHandler)

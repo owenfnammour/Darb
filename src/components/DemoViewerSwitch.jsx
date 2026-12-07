@@ -19,12 +19,15 @@ export default function DemoViewerSwitch() {
   const [params] = useSearchParams()
   if (!import.meta.env.DEV && !demoOn(params)) return null
 
+  // The signed-in user has a database id; the choices are sample keys ("karim"), so match by name
+  const current = viewer ? (viewerChoices.find((id) => id && users[id].name === viewer.name) ?? '') : ''
+
   return (
     <label className="fixed bottom-3 right-3 z-40 flex items-center gap-2 rounded-card border border-line bg-surface px-3 py-2 text-xs text-muted shadow-sm">
       Viewing as
       <select
         className="rounded-md border border-line bg-paper px-2 py-1 text-ink"
-        value={viewer ? viewer.id : ''}
+        value={current}
         onChange={(e) => setViewerId(e.target.value || null)}
       >
         {viewerChoices.map((id) => (
