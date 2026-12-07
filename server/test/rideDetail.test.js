@@ -204,6 +204,23 @@ describe('PATCH /api/rides/:id/requests/:requestId', () => {
     assert.match(body.error, /Only 1 seat left/)
   })
 
+  it('lets only one of two accepts at the same moment take the last seat', async () => {
+    const ride = await makeRide({
+      seatsOffered: 1,
+      requests: [
+        { rider: people.hana.id, seats: 1, status: 'pending' },
+        { rider: people.owen.id, seats: 1, status: 'pending' },
+      ],
+    })
+    const answers = await Promise.all([
+      decide(ride, ride.requests[0], people.karim, 'accepted'),
+      decide(ride, ride.requests[1], people.karim, 'accepted'),
+    ])
+    assert.deepEqual(answers.map((a) => a.status).sort(), [200, 409])
+    const after = await Ride.findById(ride.id)
+    assert.equal(after.requests.filter((r) => r.status === 'accepted').length, 1, 'the car is never oversold')
+  })
+
   it('closes the ride when the last seat is accepted: pending riders join the queue', async () => {
     const ride = await makeRide({
       seatsOffered: 2,

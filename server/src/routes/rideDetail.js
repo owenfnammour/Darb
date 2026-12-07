@@ -54,6 +54,22 @@ async function save(ride) {
   }
 }
 
+// Saves new request statuses in one database operation that only succeeds if no request changed
+// since the ride was read. Two answers at the same moment (two tabs, a double click) cannot both
+// take the last seat: the second finds the statuses changed and gets a 409.
+// Same approach as PATCH /api/rides/:id in driving.js.
+async function saveStatuses(ride, before) {
+  const changes = {}
+  ride.requests.forEach((r, i) => {
+    if (r.status !== before[i]) changes[`requests.${i}.status`] = r.status
+  })
+  const { matchedCount } = await Ride.collection.updateOne(
+    { _id: ride._id, cancelled: false, $expr: { $eq: ['$requests.status', before] } },
+    { $set: { ...changes, updatedAt: new Date() }, $inc: { __v: 1 } },
+  )
+  if (!matchedCount) throw new HttpError(409, 'This ride just changed. Reload the page and try again.')
+}
+
 // GET /api/rides/:id  (token optional)
 // One ride, as the person looking is allowed to see it. The driver also gets, per pending
 // request, whether it can be accepted. A signed-in rider gets "conflictsWith" when they already
@@ -136,6 +152,9 @@ router.patch('/:id/requests/:requestId', requireAuth, async (req, res) => {
   if (!request) throw new HttpError(404, 'That request does not exist.')
   if (request.status !== 'pending') throw new HttpError(409, 'This request is no longer waiting for an answer.')
 
+  // Every request's status as read, so saveStatuses can tell if anything changed meanwhile
+  const before = ride.requests.map((r) => r.status)
+
   if (status === 'accepted') {
     const check = await acceptCheck(ride, request)
     if (!check.ok) throw new HttpError(409, check.reason)
@@ -146,14 +165,7 @@ router.patch('/:id/requests/:requestId', requireAuth, async (req, res) => {
     offerFreedSeats(ride)
   }
 
-  await save(ride)
-
-  // Two answers at the same moment can both save without a version error; make sure what the
-  // driver is told is what the database holds, or say that the ride changed.
-  const stored = (await Ride.findById(ride._id)).requests.id(request.id)
-  if (stored.status !== request.status) {
-    throw new HttpError(409, 'This ride just changed. Reload the page and try again.')
-  }
+  await saveStatuses(ride, before)
   res.json({ request: { id: request.id, seats: request.seats, status: request.status } })
 })
 
