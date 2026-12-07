@@ -18,4 +18,14 @@ export default defineConfig([
       parserOptions: { ecmaFeatures: { jsx: true } },
     },
   },
+  // The API runs in Node, not the browser, so it has Node's globals such as process
+  {
+    files: ['server/**/*.js'],
+    languageOptions: { globals: globals.node },
+    rules: {
+      // Express only treats middleware as the error handler when it takes 4 arguments,
+      // so the unused next in errorHandler.js has to stay
+      'no-unused-vars': ['error', { argsIgnorePattern: '^next$' }],
+    },
+  },
 ])
