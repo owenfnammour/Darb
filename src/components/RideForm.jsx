@@ -3,7 +3,8 @@ import { useBlocker, useBeforeUnload, useNavigate } from 'react-router-dom';
 import { useCallback } from 'react';
 import { CAMPUSES, campusDateTime, emptyRideForm, passengerCapacity, rideToForm, validateRide } from '../lib/rideForm.js';
 import { seatCount } from '../data/seats.js';
-import { useRides, useViewer } from '../state/context.js';
+import { useViewer } from '../state/context.js';
+import { editRide, postRide } from '../lib/drivingApi.js';
 import { ConfirmDialog } from './ConfirmDialog.jsx';
 import Button from './Button.jsx';
 
@@ -17,9 +18,8 @@ function Field({ name, label, hint, error, children }) {
 }
 
 export function RideForm({ ride }) {
-  const { saveRide } = useRides();
   const { viewer } = useViewer();
-  const capacity = passengerCapacity(viewer);
+  const capacity = passengerCapacity(viewer, ride);
   const navigate = useNavigate();
   const [initial] = useState(() => ride ? rideToForm(ride) : emptyRideForm());
   const [values, setValues] = useState(initial);
@@ -32,7 +32,7 @@ export function RideForm({ ride }) {
   const form = useRef(null);
   const dirty = JSON.stringify(values) !== JSON.stringify(initial);
   const accepted = ride ? seatCount(ride).taken : 0;
-  const validate = next => validateRide(next, capacity, accepted, undefined, ride?.to);
+  const validate = next => validateRide(next, capacity, accepted, Date.now(), ride?.to);
   const blocker = useBlocker(({ currentLocation, nextLocation }) => !allowNavigation.current && (dirty || inFlight.current)
     && `${currentLocation.pathname}${currentLocation.search}` !== `${nextLocation.pathname}${nextLocation.search}`);
   useBeforeUnload(useCallback(event => {
@@ -68,10 +68,18 @@ export function RideForm({ ride }) {
     setSaving(true);
     setSaveError('');
     try {
-      await saveRide(values, ride?.id);
+      if (ride) await editRide(ride.id, values);
+      else await postRide(values);
       allowNavigation.current = true;
       navigate('/my-rides/driving');
-    } catch (failure) { setSaveError(failure.message); }
+    } catch (failure) {
+      // A 400 names the fields the server refused; show them where the user typed
+      if (failure.fields) {
+        setErrors(failure.fields);
+        // After the form is enabled again, so the field can take focus
+        setTimeout(() => form.current?.elements.namedItem(Object.keys(failure.fields)[0])?.focus());
+      } else setSaveError(failure.message);
+    }
     finally { inFlight.current = false; setSaving(false); }
   }
   const count = Object.values(errors).filter(Boolean).length;
@@ -86,7 +94,7 @@ export function RideForm({ ride }) {
             <select {...inputProps('destination')} required>{[...new Set([...CAMPUSES, ...(ride ? [ride.to] : [])])].map(campus => <option key={campus}>{campus}</option>)}</select>
           </Field>
           <Field name="date" label="Date" error={errors.date}>
-            <input {...inputProps('date')} type="date" min={campusDateTime().date} required />
+            <input {...inputProps('date')} type="date" min={campusDateTime(Date.now()).date} required />
           </Field>
           <Field name="time" label="Departs" error={errors.time}>
             <input {...inputProps('time')} type="time" required />
