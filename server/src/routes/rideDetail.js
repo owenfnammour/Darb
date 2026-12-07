@@ -146,6 +146,13 @@ router.patch('/:id/requests/:requestId', requireAuth, async (req, res) => {
   }
 
   await save(ride)
+
+  // Two answers at the same moment can both save without a version error; make sure what the
+  // driver is told is what the database holds, or say that the ride changed.
+  const stored = (await Ride.findById(ride._id)).requests.id(request.id)
+  if (stored.status !== request.status) {
+    throw new HttpError(409, 'This ride just changed. Reload the page and try again.')
+  }
   res.json({ request: { id: request.id, seats: request.seats, status: request.status } })
 })
 
